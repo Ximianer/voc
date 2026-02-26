@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vokabeltrainer Mobile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+
+        :root {
+            --glass: rgba(255, 255, 255, 0.07);
+            --border: rgba(255, 255, 255, 0.12);
+            --primary: #6366f1;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #020617;
+            color: white;
+            height: 100vh;
+            height: -webkit-fill-available;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            margin: 0;
+            touch-action: manipulation;
+        }
+
+        .liquid-bg {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1; filter: blur(80px); opacity: 0.4;
+        }
+
+        .blob {
+            position: absolute; width: 80vw; height: 80vw;
+            background: linear-gradient(45deg, var(--primary), #f472b6);
+            border-radius: 50%; animation: move 20s infinite alternate ease-in-out;
+        }
+
+        @keyframes move {
+            from { transform: translate(-20%, -20%) scale(1); }
+            to { transform: translate(20%, 20%) scale(1.2); }
+        }
+
+        .glass-panel {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+        }
+
+        .card-container {
+            perspective: 1000px;
+            width: 90vw;
+            max-width: 360px;
+            height: 45vh;
+            position: relative;
+            touch-action: none; /* Wichtig für Swipe */
+        }
+
+        .flashcard {
+            width: 100%; height: 100%;
+            position: absolute;
+            transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s;
+            transform-style: preserve-3d;
+        }
+
+        .flashcard.flipped { transform: rotateY(180deg); }
+
+        .card-side {
+            position: absolute; width: 100%; height: 100%;
+            backface-visibility: hidden;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            border-radius: 24px; padding: 1.5rem;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .card-front { background: linear-gradient(135deg, rgba(255,255,255,0.1), rgba(255,255,255,0.05)); }
+        .card-back { 
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(168, 85, 247, 0.2));
+            transform: rotateY(180deg); 
+        }
+
+        /* Swipe Animationen */
+        .swipe-right { transform: translateX(150%) rotate(30deg) !important; opacity: 0; }
+        .swipe-left { transform: translateX(-150%) rotate(-30deg) !important; opacity: 0; }
+        
+        .tab-active { color: white; opacity: 1; border-bottom: 2px solid var(--primary); }
+        
+        .custom-list::-webkit-scrollbar { width: 4px; }
+        .custom-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+    </style>
+</head>
+<body class="safe-area-inset">
+    <div class="liquid-bg"><div class="blob"></div></div>
+
+    <!-- Top Navigation -->
+    <header class="p-4 flex justify-between items-center w-full max-w-md mx-auto">
+        <div class="flex gap-4">
+            <button onclick="switchTab('learn')" id="btnLearn" class="pb-1 text-sm font-bold opacity-40 uppercase tracking-widest tab-active">Lernen</button>
+            <button onclick="switchTab('edit')" id="btnEdit" class="pb-1 text-sm font-bold opacity-40 uppercase tracking-widest">Editor</button>
+        </div>
+        <button onclick="toggleLanguageMode()" id="modeToggle" class="bg-white/10 px-3 py-1 rounded-full text-[10px] font-black border border-white/10 uppercase">
+            EN ➔ DE
+        </button>
+    </header>
+
+    <!-- Main View: Learn -->
+    <main id="viewLearn" class="flex-1 flex flex-col items-center justify-center p-4">
+        <div class="text-[10px] font-bold opacity-30 uppercase tracking-[0.3em] mb-4">
+            Karte <span id="currentIndex">1</span> von <span id="totalCount">0</span>
+        </div>
+
+        <div class="card-container" id="touchArea">
+            <div id="mainCard" class="flashcard">
+                <div class="card-side card-front glass-panel">
+                    <div id="frontText" class="text-2xl font-extrabold text-center leading-tight">...</div>
+                </div>
+                <div class="card-side card-back glass-panel">
+                    <div id="backText" class="text-2xl font-extrabold text-center leading-tight text-indigo-300">...</div>
+                </div>
+            </div>
+
+            <div id="emptyState" class="glass-panel w-full h-full flex flex-col items-center justify-center text-center p-6 hidden">
+                <h3 class="text-xl font-bold mb-2">Fertig! 🎉</h3>
+                <p class="text-sm opacity-50 mb-6">Alle Vokabeln für heute gelernt.</p>
+                <button onclick="resetSession()" class="bg-indigo-600 px-8 py-3 rounded-full text-xs font-bold uppercase">Neustart</button>
+            </div>
+        </div>
+
+        <div class="mt-8 flex gap-4 w-full max-w-[360px]">
+            <button onclick="markAs(false)" class="flex-1 py-4 bg-red-500/20 border border-red-500/30 rounded-2xl text-red-400 font-bold text-xs uppercase tracking-tighter">
+                Noch nicht
+            </button>
+            <button onclick="markAs(true)" class="flex-1 py-4 bg-green-500/20 border border-green-500/30 rounded-2xl text-green-400 font-bold text-xs uppercase tracking-tighter">
+                Gelernt ✓
+            </button>
+        </div>
+        <p class="text-[9px] opacity-20 mt-4 uppercase tracking-widest">Tippen zum Wenden • Wischen zum Steuern</p>
+    </main>
+
+    <!-- Main View: Editor -->
+    <main id="viewEdit" class="flex-1 hidden flex flex-col p-4 w-full max-w-md mx-auto overflow-hidden">
+        <div class="glass-panel p-4 mb-4">
+            <div class="flex gap-2">
+                <input type="text" id="termInput" placeholder="Englisch" class="flex-1 bg-white/5 border border-white/10 p-3 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+                <input type="text" id="transInput" placeholder="Deutsch" class="flex-1 bg-white/5 border border-white/10 p-3 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+            </div>
+            <button onclick="addCard()" class="w-full mt-2 bg-indigo-600 py-3 rounded-xl font-bold text-sm">Hinzufügen</button>
+        </div>
+        
+        <div class="flex-1 overflow-y-auto custom-list space-y-2 pr-1">
+            <div id="vocabList"></div>
+        </div>
+    </main>
+
+    <script>
+        const initialCards = [
+            // Alle Vokabeln von "deal" bis "hint" + die vorherigen
+            { term: 'to deal (with)', trans: 'sich befassen (mit); umgehen (mit)' },
+            { term: 'FAQ', trans: 'Häufig gestellte Fragen' },
+            { term: 'news report', trans: 'Tatsachenbericht; Meldung' },
+            { term: 'entry', trans: 'Eintrag' },
+            { term: 'reference article', trans: 'Artikel in einem Nachschlagewerk' },
+            { term: 'to expect', trans: 'erwarten' },
+            { term: 'headline', trans: 'Schlagzeile' },
+            { term: 'hedgehog', trans: 'Igel' },
+            { term: 'food', trans: 'Futter; Essen' },
+            { term: 'ill', trans: 'krank' },
+            { term: 'wildlife', trans: 'Tierwelt' },
+            { term: 'to feed', trans: 'füttern' },
+            { term: 'weight', trans: 'Gewicht' },
+            { term: 'to release', trans: 'freilassen' },
+            { term: 'to take care of', trans: 'sich kümmern um' },
+            { term: 'to get lost', trans: 'sich verirren' },
+            { term: 'active', trans: 'aktiv' },
+            { term: 'to avoid', trans: 'vermeiden' },
+            { term: 'run area', trans: 'Gehege' },
+            { term: 'to catch', trans: 'mitkriegen' },
+            { term: 'atmosphere', trans: 'Atmosphäre' },
+            { term: 'relaxed', trans: 'entspannt' },
+            { term: 'awkward', trans: 'peinlich' },
+            { term: 'shy', trans: 'schüchtern' },
+            { term: 'stage direction', trans: 'Regieanweisung' },
+            { term: 'hint', trans: 'Hinweis; Tipp' },
+            { term: 'to serve', trans: 'dienen; servieren' },
+            { term: 'court', trans: 'Hof; Gericht' },
+            { term: 'play', trans: 'Theaterstück' },
+            { term: 'back then', trans: 'damals' },
+            { term: 'Middle Ages', trans: 'Mittelalter' },
+            { term: 'violent', trans: 'gewaltsam' },
+            { term: 'protest', trans: 'Protest' },
+            { term: 'in power', trans: 'an der Macht' },
+            { term: 'on the brink of', trans: 'am Rande von' },
+            { term: 'extinction', trans: 'Aussterben' },
+            { term: 'celebrity', trans: 'Prominente/r' },
+            { term: 'Australian', trans: 'australisch' },
+            { term: 'bush', trans: 'Busch; Wildnis' },
+            { term: 'firefighter', trans: 'Feuerwehr' },
+            { term: 'to rescue', trans: 'retten' },
+            { term: 'flame', trans: 'Flamme' },
+            { term: 'confused', trans: 'verwirrt' },
+            { term: 'thirsty', trans: 'durstig' },
+            { term: 'animal shelter', trans: 'Tierheim' },
+            { term: 'elephant', trans: 'Elefant' },
+            { term: 'to march', trans: 'marschieren' },
+            { term: 'rhino', trans: 'Nashorn' },
+            { term: 'march', trans: 'Marsch' },
+            { term: 'tusk', trans: 'Stoßzahn' },
+            { term: 'medicine', trans: 'Medizin' },
+            { term: 'ivory', trans: 'Elfenbein' },
+            { term: 'poaching', trans: 'Wilderei' },
+            { term: 'to become extinct', trans: 'aussterben' },
+            { term: 'within', trans: 'innerhalb' }
+        ];
+
+        let cards = [];
+        let activeSession = [];
+        let index = 0;
+        let mode = 'en-de';
+        let isAnimating = false;
+        const STORAGE_KEY = 'vocab_mobile_v2';
+
+        // Touch handling
+        let touchStartX = 0;
+        const touchArea = document.getElementById('touchArea');
+
+        window.onload = () => {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            cards = saved ? JSON.parse(saved) : initialCards.map(c => ({...c, id: Math.random()}));
+            resetSession();
+            setupTouch();
+        };
+
+        function setupTouch() {
+            touchArea.addEventListener('touchstart', e => touchStartX = e.touches[0].clientX);
+            touchArea.addEventListener('touchend', e => {
+                const diff = touchStartX - e.changedTouches[0].clientX;
+                if (Math.abs(diff) < 50) flipCard();
+                else if (diff > 50) markAs(false); // Swipe links
+                else if (diff < -50) markAs(true); // Swipe rechts
+            });
+        }
+
+        function resetSession() {
+            activeSession = [...cards].sort(() => Math.random() - 0.5);
+            index = 0;
+            render();
+        }
+
+        function flipCard() {
+            if (isAnimating) return;
+            document.getElementById('mainCard').classList.toggle('flipped');
+        }
+
+        function markAs(mastered) {
+            if (isAnimating || activeSession.length === 0) return;
+            isAnimating = true;
+            const el = document.getElementById('mainCard');
+            el.classList.add(mastered ? 'swipe-right' : 'swipe-left');
+
+            setTimeout(() => {
+                const current = activeSession.splice(index, 1)[0];
+                if (!mastered) activeSession.push(current);
+                if (index >= activeSession.length) index = 0;
+                
+                el.style.transition = 'none';
+                el.classList.remove('flipped', 'swipe-right', 'swipe-left');
+                updateCard();
+                render();
+                
+                setTimeout(() => {
+                    el.style.transition = '';
+                    isAnimating = false;
+                }, 50);
+            }, 300);
+        }
+
+        function updateCard() {
+            if (activeSession.length > 0) {
+                const c = activeSession[index];
+                document.getElementById('frontText').innerText = mode === 'en-de' ? c.term : c.trans;
+                document.getElementById('backText').innerText = mode === 'en-de' ? c.trans : c.term;
+                document.getElementById('currentIndex').innerText = index + 1;
+                document.getElementById('totalCount').innerText = activeSession.length;
+            }
+        }
+
+        function render() {
+            const hasCards = activeSession.length > 0;
+            document.getElementById('mainCard').style.display = hasCards ? 'block' : 'none';
+            document.getElementById('emptyState').classList.toggle('hidden', hasCards);
+            updateCard();
+
+            const list = document.getElementById('vocabList');
+            list.innerHTML = cards.map(c => `
+                <div class="glass-panel p-3 flex justify-between items-center text-xs">
+                    <div><b>${c.term}</b><br><span class="opacity-50">${c.trans}</span></div>
+                    <button onclick="deleteCard(${c.id})" class="text-red-400 p-2">✕</button>
+                </div>
+            `).join('');
+        }
+
+        function toggleLanguageMode() {
+            mode = mode === 'en-de' ? 'de-en' : 'en-de';
+            document.getElementById('modeToggle').innerText = mode === 'en-de' ? 'EN ➔ DE' : 'DE ➔ EN';
+            updateCard();
+        }
+
+        function switchTab(tab) {
+            document.getElementById('viewLearn').classList.toggle('hidden', tab !== 'learn');
+            document.getElementById('viewEdit').classList.toggle('hidden', tab !== 'edit');
+            document.getElementById('btnLearn').classList.toggle('tab-active', tab === 'learn');
+            document.getElementById('btnEdit').classList.toggle('tab-active', tab === 'edit');
+        }
+
+        function addCard() {
+            const term = document.getElementById('termInput').value.trim();
+            const trans = document.getElementById('transInput').value.trim();
+            if (term && trans) {
+                const n = { id: Math.random(), term, trans };
+                cards.unshift(n);
+                activeSession.push(n);
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+                document.getElementById('termInput').value = '';
+                document.getElementById('transInput').value = '';
+                render();
+            }
+        }
+
+        function deleteCard(id) {
+            cards = cards.filter(c => c.id !== id);
+            activeSession = activeSession.filter(c => c.id !== id);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+            render();
+        }
+    </script>
+</body>
+</html>
